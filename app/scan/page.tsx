@@ -28,7 +28,7 @@ const T = {
   },
 };
 
-const MIN_SHOW_MS = 1400; // animation itni der zaroor dikhe, chahe AI jaldi de de
+const MIN_SHOW_MS = 500; // offline/cached answers arrive instantly: show the animation for half a second so the screen does not just flicker
 
 export default function ScanPage() {
   const router = useRouter();
@@ -37,23 +37,24 @@ export default function ScanPage() {
   const [tip, setTip] = useState(0);
   const [err, setErr] = useState<{ message: string; detail?: string } | null>(null);
   const started = useRef(false);
+  const alive = useRef(false);
+  const ticker = useRef<ReturnType<typeof setInterval> | null>(null);
   const lang = job?.lang ?? "hi";
   const t = T[lang];
 
   const run = useCallback((j: Job) => {
     setErr(null); setStep(0);
     const t0 = Date.now();
-    const tick = setInterval(() => setStep((s) => Math.min(s + 1, 2)), 850);
+    if (ticker.current) clearInterval(ticker.current);
+    ticker.current = setInterval(() => setStep((s) => Math.min(s + 1, 2)), 850);
     decodeJob(j).then(async (r) => {
-      const wait = Math.max(0, MIN_SHOW_MS - (Date.now() - t0));
-      await new Promise((res) => setTimeout(res, wait));
-      clearInterval(tick);
+      await new Promise((res) => setTimeout(res, Math.max(0, MIN_SHOW_MS - (Date.now() - t0))));
+      if (ticker.current) clearInterval(ticker.current);
+      if (!alive.current) return; // the person already left this page
       if (r.ok) {
-        setStep(3); // Suraksha Chakra step: shown only now, when the AI has really finished (the rule check itself takes <1 ms)
-        await new Promise((res) => setTimeout(res, 600));
         saveResult(r.data);
         setStep(5);
-        setTimeout(() => router.replace("/result"), 600);
+        router.replace("/result"); // no extra fake delays: the safety rules run in <1 ms, so there is nothing to wait for
       } else {
         setErr({ message: r.message, detail: r.detail });
       }
@@ -61,12 +62,12 @@ export default function ScanPage() {
   }, [router]);
 
   useEffect(() => {
+    alive.current = true;
     const j = loadJob();
     if (!j) { router.replace("/"); return; }
     setJob(j);
-    if (started.current) return;
-    started.current = true;
-    run(j);
+    if (!started.current) { started.current = true; run(j); }
+    return () => { alive.current = false; if (ticker.current) clearInterval(ticker.current); };
   }, [router, run]);
 
   useEffect(() => {
