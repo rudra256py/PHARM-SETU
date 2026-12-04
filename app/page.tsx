@@ -101,11 +101,11 @@ export default function Home() {
             </div>
             <label className="btn primary">
               <Icon name="camera" size={28} /><span>{busy ? t.busy : t.cam}</span>
-              <input type="file" accept="image/*" capture="environment" hidden disabled={busy} onChange={(e) => { onPick(e.target.files?.[0]); e.target.value = ""; }} />
+              <input type="file" accept="image/*" capture="environment" className="vh" disabled={busy} onChange={(e) => { onPick(e.target.files?.[0]); e.target.value = ""; }} />
             </label>
             <label className="btn ghost">
               <Icon name="image" size={26} /><span>{t.gal}</span>
-              <input type="file" accept="image/*" hidden disabled={busy} onChange={(e) => { onPick(e.target.files?.[0]); e.target.value = ""; }} />
+              <input type="file" accept="image/*" className="vh" disabled={busy} onChange={(e) => { onPick(e.target.files?.[0]); e.target.value = ""; }} />
             </label>
             {error && <p className="check" role="alert">{error}</p>}
           </div>
