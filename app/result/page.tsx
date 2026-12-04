@@ -4,37 +4,38 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AppHeader, FormIcon, Icon, LangBar, PillBox } from "@/components/ui";
-import { DEFAULT_LOCATION, LANGS, janAushadhiMapsUrl } from "@/lib/config";
+import { LANGS, janAushadhiMapsUrl } from "@/lib/config";
 import CallKendra, { type KendraItem } from "@/components/CallKendra";
 import { findGeneric, type GenericEntry } from "@/lib/generic";
-import { decodeJob, loadJob, loadResult, saveResult, updateJobLang, type StoredResult } from "@/lib/job";
+import { clearSavedData, decodeJob, loadJob, loadResult, saveResult, updateJobLang, type StoredResult } from "@/lib/job";
+import { RULE_COUNT } from "@/lib/safety";
 import type { Lang, Medicine } from "@/lib/types";
 
 const T = {
   hi: {
     tag: "आपकी पर्ची का नतीजा", found: "दवाइयाँ मिलीं", offline: "ऑफ़लाइन डेमो", listen: "सुनिए", listenAll: "सब सुनिए", wa: "WhatsApp पर भेजें",
-    map: "पास का जन-औषधि केंद्र खोजें", written: "डॉक्टर ने लिखा", alerts: "सुरक्षा चक्र", safe: "हमारी जाँच में कोई ख़तरनाक मेल नहीं मिला",
+    map: "पास का जन-औषधि केंद्र खोजें", written: "डॉक्टर ने लिखा", alerts: "सुरक्षा चक्र", safe: "हमारी {n} बुनियादी जाँचों में कोई जाना-पहचाना ख़तरनाक मेल नहीं मिला। यह पूरी जाँच नहीं है — फार्मासिस्ट से भी पूछें।",
     check: "साफ़ नहीं दिखा, डॉक्टर या फार्मासिस्ट से पूछें", note: "यह जानकारी समझने के लिए है, डॉक्टर की सलाह का विकल्प नहीं।",
     slots: ["सुबह", "दोपहर", "रात"], days: "दिन", food: { no_milk: "दूध के साथ नहीं", no_alcohol: "शराब बिल्कुल नहीं", avoid_driving: "गाड़ी न चलाएँ" },
-    again: "नई पर्ची स्कैन करें", saveT: "इस पर्ची पर लगभग ₹{x} बचत हो सकती है", saveS: "अनुमानित · जन औषधि पर सस्ते विकल्प देखें",
+    again: "नई पर्ची स्कैन करें", clear: "मेरा डेटा हटाएँ", saveT: "इस पर्ची पर लगभग ₹{x} बचत हो सकती है", saveS: "अनुमानित · जन औषधि पर सस्ते विकल्प देखें",
     genT: "सस्ती (जेनरिक) दवाई खोजें", genS: "ब्रांड की जगह जन औषधि: वही salt, आम तौर पर 50-80% सस्ती", busy: "भाषा बदली जा रही है…", fail: "भाषा बदल नहीं पाई। दोबारा कोशिश करें।",
     forms: { tablet: "टैबलेट", capsule: "कैप्सूल", syrup: "सिरप", injection: "इंजेक्शन", ointment: "मरहम / क्रीम", drops: "ड्रॉप्स", other: "दवाई" },
   },
   bh: {
     tag: "रउवा पर्ची के नतीजा", found: "दवाई मिलल", offline: "ऑफ़लाइन डेमो", listen: "सुनीं", listenAll: "सब सुनीं", wa: "WhatsApp पर भेजीं",
-    map: "नजदीक के जन-औषधि केंद्र खोजीं", written: "डॉक्टर लिखले बाड़न", alerts: "सुरक्षा चक्र", safe: "हमार जाँच में कौनो खतरनाक मेल ना मिलल",
+    map: "नजदीक के जन-औषधि केंद्र खोजीं", written: "डॉक्टर लिखले बाड़न", alerts: "सुरक्षा चक्र", safe: "हमार {n} बुनियादी जाँच में कौनो जानल-पहचानल खतरनाक मेल ना मिलल। ई पूरा जाँच ना ह — फार्मासिस्ट से भी पूछीं।",
     check: "साफ ना लउकल, डॉक्टर भा फार्मासिस्ट से पूछीं", note: "ई जानकारी समझे खातिर बा, डॉक्टर के सलाह के जगह ना ह।",
     slots: ["भोर", "दुपहरिया", "रात"], days: "दिन", food: { no_milk: "दूध के साथे ना", no_alcohol: "दारू बिल्कुल ना", avoid_driving: "गाड़ी मत चलाईं" },
-    again: "नया पर्ची स्कैन करीं", saveT: "एह पर्ची पर लगभग ₹{x} बचत हो सकेला", saveS: "अनुमानित · जन औषधि पर सस्ता विकल्प देखीं",
+    again: "नया पर्ची स्कैन करीं", clear: "हमार डेटा हटाईं", saveT: "एह पर्ची पर लगभग ₹{x} बचत हो सकेला", saveS: "अनुमानित · जन औषधि पर सस्ता विकल्प देखीं",
     genT: "सस्ता (जेनरिक) दवाई खोजीं", genS: "ब्रांड के जगह जन औषधि: उहे salt, आमतौर पर 50-80% सस्ता", busy: "भाषा बदलल जा रहल बा…", fail: "भाषा ना बदलल। फेर से कोशिश करीं।",
     forms: { tablet: "टैबलेट", capsule: "कैप्सूल", syrup: "सिरप", injection: "सूई (इंजेक्शन)", ointment: "मलहम / क्रीम", drops: "ड्रॉप", other: "दवाई" },
   },
   en: {
     tag: "Your prescription result", found: "medicines found", offline: "Offline demo", listen: "Listen", listenAll: "Listen to all", wa: "Send on WhatsApp",
-    map: "Find nearest Jan Aushadhi Kendra", written: "Doctor wrote", alerts: "Suraksha Chakra", safe: "No risky combination found in our checks",
+    map: "Find nearest Jan Aushadhi Kendra", written: "Doctor wrote", alerts: "Suraksha Chakra", safe: "None of our {n} basic checks found a known risky combination. This is not a complete check — please also ask your pharmacist.",
     check: "Unclear, please confirm with a doctor or pharmacist", note: "This is for understanding only, not a substitute for medical advice.",
     slots: ["Morning", "Afternoon", "Night"], days: "days", food: { no_milk: "No milk", no_alcohol: "No alcohol", avoid_driving: "Do not drive" },
-    again: "Scan a new prescription", saveT: "You could save about ₹{x} on this prescription", saveS: "Estimated · see cheaper Jan Aushadhi options",
+    again: "Scan a new prescription", clear: "Delete my data", saveT: "You could save about ₹{x} on this prescription", saveS: "Estimated · see cheaper Jan Aushadhi options",
     genT: "Find cheaper generic medicines", genS: "Jan Aushadhi instead of the brand: same salt, usually 50-80% cheaper", busy: "Changing language…", fail: "Could not change language. Please try again.",
     forms: { tablet: "Tablet", capsule: "Capsule", syrup: "Syrup", injection: "Injection", ointment: "Ointment / cream", drops: "Drops", other: "Medicine" },
   },
@@ -103,18 +104,15 @@ export default function ResultPage() {
     setLang(r.lang);
   }, [router]);
 
-  const saving = useMemo(() => {
-    if (!result) return null;
-    let brand = 0, ja = 0, n = 0;
-    for (const m of result.medicines) {
-      const e = findGeneric({ brandName: m.brandName, genericSalt: m.genericSalt, form: m.form, strength: m.strength });
-      if (e && e.approx && e.approx > e.ja) { brand += e.approx; ja += e.ja; n++; }
-    }
-    return n ? { amt: Math.round(brand - ja), n } : null;
-  }, [result]);
-
   // Jan Aushadhi substitute for each prescribed medicine (same salt + strength), and what to tell the Kendra on the phone
   const gens = useMemo(() => (result ? result.medicines.map((m) => findGeneric({ brandName: m.brandName, genericSalt: m.genericSalt, form: m.form, strength: m.strength })) : []), [result]);
+
+  // total estimated saving, worked out from the same matches (this used to run the matcher a second time)
+  const saving = useMemo(() => {
+    let brand = 0, ja = 0, n = 0;
+    for (const e of gens) if (e && e.approx && e.approx > e.ja) { brand += e.approx; ja += e.ja; n++; }
+    return n ? { amt: Math.round(brand - ja), n } : null;
+  }, [gens]);
   const kendraItems: KendraItem[] = useMemo(
     () => (result ? result.medicines.map((m, i) => toItem(m, gens[i] ?? null)) : []),
     [result, gens]
@@ -159,17 +157,13 @@ export default function ResultPage() {
       .map((m, i) => `${i + 1}. *${m.brandName}* ${m.strength ?? ""}\n🌅 ${pad(m.schedule.morning)}   ☀️ ${pad(m.schedule.afternoon)}   🌙 ${pad(m.schedule.night)}  — ${TIMING[lang][m.timing]}\n${m.purpose}`)
       .join("\n\n");
     const al = result.alerts.length ? `\n\n⚠️ *${t.alerts}*\n` + result.alerts.map((a) => `• ${a.message}`).join("\n") : "";
-    window.open("https://wa.me/?text=" + encodeURIComponent(`💊 *PHARM SETU*\n\n${meds}${al}\n\n_${t.note}_`), "_blank");
+    window.open("https://wa.me/?text=" + encodeURIComponent(`💊 *PHARM SETU*\n\n${meds}${al}\n\n_${t.note}_`), "_blank", "noopener,noreferrer");
   }
 
   function openMap() {
-    const go = (lat: number, lng: number) => window.open(janAushadhiMapsUrl(lat, lng), "_blank");
-    if (!navigator.geolocation) return go(DEFAULT_LOCATION.lat, DEFAULT_LOCATION.lng);
-    navigator.geolocation.getCurrentPosition(
-      (p) => go(p.coords.latitude, p.coords.longitude),
-      () => go(DEFAULT_LOCATION.lat, DEFAULT_LOCATION.lng),
-      { timeout: 6000 }
-    );
+    const go = (lat?: number, lng?: number) => window.open(janAushadhiMapsUrl(lat, lng), "_blank", "noopener,noreferrer");
+    if (!navigator.geolocation) return go();
+    navigator.geolocation.getCurrentPosition((p) => go(p.coords.latitude, p.coords.longitude), () => go(), { timeout: 6000 });
   }
 
   if (!result) return <AppHeader tag="PHARM SETU" />;
@@ -196,7 +190,7 @@ export default function ResultPage() {
               ))}
             </div>
           ) : (
-            <div className="safe"><Icon name="shield" size={26} /><p>{t.safe}</p></div>
+            <div className="safe"><Icon name="shield" size={26} /><p>{t.safe.replace("{n}", String(RULE_COUNT))}</p></div>
           )}
 
           <Link href="/generic" className="gencta">
@@ -253,6 +247,7 @@ export default function ResultPage() {
       <footer>
         <p>{t.note}</p>
         <p>PHARM SETU</p>
+        <p><button className="linkbtn" onClick={() => { clearSavedData(); router.replace("/"); }}>{t.clear}</button></p>
       </footer>
 
       <div className="bar">
