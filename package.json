@@ -8,7 +8,10 @@
     "start": "next start",
     "build:data": "tsx scripts/build-generics.ts",
     "test:data": "tsx scripts/test-generics.ts",
-    "test:verify": "tsx scripts/test-verify.ts"
+    "test:verify": "tsx scripts/test-verify.ts",
+    "test:safety": "tsx scripts/test-safety.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run typecheck && npm run test:data && npm run test:verify && npm run test:safety"
   },
   "dependencies": {
     "@google/genai": "^2.30.0",
@@ -22,5 +25,8 @@
     "@types/react-dom": "^19.3.0",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2"
+  },
+  "engines": {
+    "node": ">=20.9"
   }
 }
