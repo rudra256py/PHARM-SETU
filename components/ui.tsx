@@ -106,9 +106,9 @@ export function AppHeader({ tag }: { tag: string }) {
 export function LangBar({ lang, onChange, disabled }: { lang: Lang; onChange: (l: Lang) => void; disabled?: boolean }) {
   return (
     <div className="segwrap">
-      <div className="seg" role="tablist" aria-label="Language">
+      <div className="seg" role="radiogroup" aria-label="Language">
         {LANGS.map((l) => (
-          <button key={l.code} role="tab" disabled={disabled} aria-selected={lang === l.code} className={lang === l.code ? "on" : ""} onClick={() => onChange(l.code)}>{l.label}</button>
+          <button key={l.code} type="button" role="radio" disabled={disabled} aria-checked={lang === l.code} className={lang === l.code ? "on" : ""} onClick={() => onChange(l.code)}>{l.label}</button>
         ))}
       </div>
     </div>
