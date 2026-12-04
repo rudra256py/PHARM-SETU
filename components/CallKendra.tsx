@@ -1,8 +1,8 @@
 "use client";
 // "Call nearest Jan Aushadhi Kendra" button + sheet. Used on /result and /generic.
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/ui";
-import { DEFAULT_LOCATION, janAushadhiMapsUrl } from "@/lib/config";
+import { janAushadhiMapsUrl } from "@/lib/config";
 import { waNumber } from "@/lib/phone";
 import type { Lang } from "@/lib/types";
 
@@ -57,9 +57,24 @@ export default function CallKendra({ lang, items = [], small = false }: { lang: 
   const [busy, setBusy] = useState(false);
   const [list, setList] = useState<Kendra[]>([]);
   const [pos, setPos] = useState<{ lat: number; lng: number } | null>(null);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
+
+  // Dialog basics: Escape closes it, the page behind does not scroll, keyboard focus moves into it, and a pending request is cancelled on close.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("keydown", onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    sheetRef.current?.focus();
+    return () => { document.removeEventListener("keydown", onKey); document.body.style.overflow = prev; abortRef.current?.abort(); };
+  }, [open]);
 
   async function start() {
     setOpen(true); setBusy(true); setList([]);
+    abortRef.current?.abort();
+    const ac = new AbortController(); abortRef.current = ac;
     try {
       const p = await new Promise<{ lat: number; lng: number } | null>((res) => {
         try {
@@ -69,14 +84,15 @@ export default function CallKendra({ lang, items = [], small = false }: { lang: 
       });
       setPos(p);
       if (p) {
-        const j = await (await fetch(`/api/kendra?lat=${p.lat}&lng=${p.lng}`)).json();
+        // ~100 m precision is plenty for "nearest Kendra" and keeps exact home location out of server logs
+        const j = await (await fetch(`/api/kendra?lat=${p.lat.toFixed(3)}&lng=${p.lng.toFixed(3)}`, { signal: ac.signal })).json();
         if (j.ok && Array.isArray(j.kendras)) setList(j.kendras);
       }
     } catch { /* helpline fallback is shown below */ }
-    setBusy(false);
+    if (!ac.signal.aborted) setBusy(false);
   }
 
-  const mapUrl = janAushadhiMapsUrl(pos?.lat ?? DEFAULT_LOCATION.lat, pos?.lng ?? DEFAULT_LOCATION.lng);
+  const mapUrl = janAushadhiMapsUrl(pos?.lat, pos?.lng);
 
   return (
     <>
@@ -87,7 +103,7 @@ export default function CallKendra({ lang, items = [], small = false }: { lang: 
 
       {open && (
         <div className="kov" role="dialog" aria-modal="true" aria-label={t.title} onClick={(e) => e.target === e.currentTarget && setOpen(false)}>
-          <div className="ksheet">
+          <div className="ksheet" ref={sheetRef} tabIndex={-1}>
             <h3>{t.title}</h3>
 
             {items.length > 0 && (
