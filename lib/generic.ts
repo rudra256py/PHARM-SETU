@@ -4,6 +4,7 @@
 import rows from "./data/pmbjp.json";
 import { EXTRAS } from "./generic-extras";
 import { parseSalt, type Parsed } from "./saltkey";
+import { packUnits } from "./verify";
 import type { Medicine } from "./types";
 
 export type Form = Medicine["form"];
@@ -73,7 +74,17 @@ export function searchGeneric(q: string): GenericEntry[] {
   }).sort((a, b) => curatedFirst(a, b) || a.name.length - b.name.length).slice(0, 6);
 }
 
+export { packUnits }; // tablets/capsules in a pack: "10 tablets" -> 10, syrups/gels -> null
+
 export const saving = (brand: number, ja: number) => ({
   amt: Math.max(0, brand - ja),
   pct: brand > 0 ? Math.max(0, Math.round(((brand - ja) / brand) * 100)) : 0,
 });
+
+// A brand strip can hold 15 tablets while the Jan Aushadhi pack holds 10. Comparing strip price with pack price would show a wrong
+// saving, so when the number of tablets is known the brand price is scaled to the SAME quantity as the Jan Aushadhi pack first.
+export function savingFor(brandMrp: number, brandUnits: number | null, e: GenericEntry) {
+  const jaUnits = packUnits(e.pack);
+  const brand = brandUnits && jaUnits ? (brandMrp / brandUnits) * jaUnits : brandMrp;
+  return { brand, ...saving(brand, e.ja) };
+}
