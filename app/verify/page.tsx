@@ -7,7 +7,7 @@ import { AppHeader, Icon, LangBar } from "@/components/ui";
 import { compressImage } from "@/lib/compress";
 import { LANGS } from "@/lib/config";
 import { findGeneric } from "@/lib/generic";
-import { loadResult } from "@/lib/job";
+import { loadLastMeds, loadResult } from "@/lib/job";
 import type { Lang } from "@/lib/types";
 import { matchStrip, packUnits, parseAsk, rxLabel, summarize, type CheckKey, type Reason, type ReasonCode, type Rx, type Strip, type StripResult, type Verdict } from "@/lib/verify";
 
@@ -15,7 +15,7 @@ const T = {
   hi: {
     tag: "दुकान पर जाँचें", back: "नतीजे पर वापस", h1: "पट्टी जाँचें (काउंटर पर)",
     sub: "दुकान से मिली दवाई की पट्टी की फोटो लें। हम पर्ची से मिलाकर बताएँगे कि दवा (salt), मात्रा (mg) और एक्सपायरी सही है या नहीं।",
-    rxTitle: "आपकी पर्ची की दवाइयाँ", pending: "जाँचना बाकी", take: "पट्टी की फोटो लें", pick: "गैलरी से चुनें", reading: "पट्टी पढ़ रहे हैं… (10-20 सेकंड)", addMore: "और पट्टी जोड़ें",
+    rxTitle: "आपकी पर्ची की दवाइयाँ", pending: "जाँचना बाकी", take: "पट्टी की फोटो लें", pick: "गैलरी से चुनें", reading: "पट्टी पढ़ रहे हैं… (10-20 सेकंड)", addMore: "और पट्टी जोड़ें", remove: "यह पट्टी हटाएँ",
     noRx: "पहले पर्ची स्कैन करें, फिर पट्टी मिलाई जा सकेगी।", noRxBtn: "पर्ची स्कैन करें", strip: "पट्टी", matchedWith: "पर्ची की दवा:", listen: "सुनें", listenAll: "नतीजा सुनें",
     verdict: { match: "मिलान सही", check: "खुद जाँच लें", mismatch: "मेल नहीं खाता — सावधान" },
     status: { pending: "जाँचना बाकी", match: "सही", check: "ध्यान दें", mismatch: "गलत" },
@@ -35,7 +35,7 @@ const T = {
   bh: {
     tag: "दोकान पर जाँचीं", back: "नतीजा पर लौटीं", h1: "पट्टी जाँचीं (काउंटर पर)",
     sub: "दोकान से मिलल दवाई के पट्टी के फोटो लीं। हम पर्ची से मिलाके बताइब कि दवाई (salt), मात्रा (mg) आ एक्सपायरी ठीक बा कि ना।",
-    rxTitle: "रउरा पर्ची के दवाई", pending: "जाँचल बाकी", take: "पट्टी के फोटो लीं", pick: "गैलरी से चुनीं", reading: "पट्टी पढ़त बानी… (10-20 सेकंड)", addMore: "आउर पट्टी जोड़ीं",
+    rxTitle: "रउरा पर्ची के दवाई", pending: "जाँचल बाकी", take: "पट्टी के फोटो लीं", pick: "गैलरी से चुनीं", reading: "पट्टी पढ़त बानी… (10-20 सेकंड)", addMore: "आउर पट्टी जोड़ीं", remove: "ई पट्टी हटाईं",
     noRx: "पहिले पर्ची स्कैन करीं, तब पट्टी मिलावल जाई।", noRxBtn: "पर्ची स्कैन करीं", strip: "पट्टी", matchedWith: "पर्ची के दवाई:", listen: "सुनीं", listenAll: "नतीजा सुनीं",
     verdict: { match: "मिलान ठीक बा", check: "अपने जाँच लीं", mismatch: "मेल नइखे खात — सावधान" },
     status: { pending: "जाँचल बाकी", match: "ठीक", check: "ध्यान दीं", mismatch: "गलत" },
@@ -55,7 +55,7 @@ const T = {
   en: {
     tag: "Check at the counter", back: "Back to result", h1: "Verify strips (at the counter)",
     sub: "Take a photo of the strips the chemist gave you. We compare them with your prescription: salt, strength (mg) and expiry.",
-    rxTitle: "Medicines in your prescription", pending: "Not checked yet", take: "Photo of the strips", pick: "Choose from gallery", reading: "Reading the strips… (10-20 seconds)", addMore: "Add another photo",
+    rxTitle: "Medicines in your prescription", pending: "Not checked yet", take: "Photo of the strips", pick: "Choose from gallery", reading: "Reading the strips… (10-20 seconds)", addMore: "Add another photo", remove: "Remove this strip",
     noRx: "Scan your prescription first, then strips can be matched.", noRxBtn: "Scan prescription", strip: "Strip", matchedWith: "Prescribed:", listen: "Listen", listenAll: "Listen to result",
     verdict: { match: "Match", check: "Check yourself", mismatch: "Does NOT match — careful" },
     status: { pending: "Not checked", match: "OK", check: "Check", mismatch: "Wrong" },
@@ -74,7 +74,6 @@ const T = {
   },
 };
 
-type Stored = { b: string; s: string; f: string; t: string | null };
 const fill = (s: string, a?: string, b?: string) => s.replace("{a}", a ?? "").replace("{b}", b ?? "");
 const CHECKS: CheckKey[] = ["salt", "strength", "release", "form", "expiry"];
 
@@ -94,10 +93,7 @@ export default function VerifyPage() {
     try {
       const r = loadResult();
       if (r?.medicines?.length) setRx(r.medicines.map((m) => ({ brandName: m.brandName, genericSalt: m.genericSalt, strength: m.strength, form: m.form })));
-      else {
-        const raw = localStorage.getItem("ps_last");
-        if (raw) setRx((JSON.parse(raw) as Stored[]).map((x) => ({ brandName: x.b, genericSalt: x.s, strength: x.t, form: x.f })));
-      }
+      else setRx(loadLastMeds().map((x) => ({ brandName: x.b, genericSalt: x.s, strength: x.t ?? null, form: x.f ?? "other" })));
     } catch { /* page still works without a prescription (shows the "scan first" message) */ }
   }, []);
   useEffect(() => { try { localStorage.setItem("ps_lang", lang); } catch { /* ignore */ } }, [lang]);
@@ -115,6 +111,11 @@ export default function VerifyPage() {
       } else setErr(j.code === "RATE_LIMIT" ? t.errLimit : t.errAI);
     } catch { setErr(t.errNet); }
     setBusy(false);
+  }
+
+  function removeStrip(i: number) {
+    setStrips((all) => all.filter((_, k) => k !== i));
+    setAsked((a) => Object.fromEntries(Object.entries(a).filter(([k]) => Number(k) !== i).map(([k, v]) => [Number(k) > i ? Number(k) - 1 : Number(k), v])));
   }
 
   const results: StripResult[] = useMemo(() => strips.map((s, i) => matchStrip(s, rx, new Date(), parseAsk(asked[i]))), [strips, rx, asked]);
@@ -225,6 +226,7 @@ export default function VerifyPage() {
                     <input inputMode="decimal" placeholder="₹" value={asked[i] ?? ""} onChange={(e) => setAsked((a) => ({ ...a, [i]: e.target.value }))} />
                   </label>
                   <button className="vlisten" onClick={() => speak(spoken)}><Icon name="speaker" size={20} /> {t.listen}</button>
+                  <button className="vlisten" onClick={() => removeStrip(i)}><Icon name="x" size={20} /> {t.remove}</button>
                 </article>
               );
             })}
