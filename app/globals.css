@@ -222,3 +222,11 @@ a.btn { text-decoration: none; }
 .vreason { margin: 6px 0; font-size: 16px; font-weight: 700; } .vreason.bad { color: var(--red); } .vreason.warn { color: var(--amber); }
 .vprice { margin: 4px 0; font-size: 15px; color: var(--muted); }
 .vlisten { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin-top: 8px; padding: 0 14px; border-radius: 12px; border: 2px solid var(--teal); background: #fff; color: var(--deep); font-weight: 800; font-size: 16px; cursor: pointer; }
+
+/* --- added in review --- */
+/* visually hidden but still focusable file inputs (the old `hidden` attribute removed them from keyboard / screen-reader use) */
+.vh { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.btn:has(.vh:focus-visible) { outline: 3px solid var(--orange, #EA580C); outline-offset: 2px; } /* keyboard focus on the camera/gallery label */
+.linkbtn { background: none; border: 0; padding: 8px; color: var(--muted, #64748B); text-decoration: underline; font: inherit; font-size: 14px; cursor: pointer; }
+.gsave small { font-size: 13px; font-weight: 600; }
+.ksheet:focus { outline: none; }
