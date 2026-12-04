@@ -4,6 +4,8 @@
 import { Type, type Schema } from "@google/genai";
 import { NextRequest, NextResponse } from "next/server";
 import { askGeminiJSON } from "@/lib/gemini";
+import { allow, clientIp } from "@/lib/ratelimit";
+import { sniffImage } from "@/lib/validate";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -55,13 +57,15 @@ const str = (v: unknown, max = 200) => (typeof v === "string" && v.trim() ? v.tr
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 && v < 100000 ? v : null);
 
 export async function POST(req: NextRequest) {
+  const ip = clientIp(req); // every call costs money (Gemini): same limits as /api/decode
+  if (!allow(`verify:${ip}`, 15, 60_000) || !allow(`verify-h:${ip}`, 200, 3_600_000)) return NextResponse.json({ ok: false, code: "RATE_LIMIT" }, { status: 429 });
   let body: { imageBase64?: string; mimeType?: string };
   try { body = await req.json(); } catch { return NextResponse.json({ ok: false, code: "BAD_JSON" }, { status: 400 }); }
-  const mimeType = body.mimeType ?? "image/jpeg";
-  const data = (body.imageBase64 ?? "").replace(/^data:.*?;base64,/, "");
+  const data = (typeof body.imageBase64 === "string" ? body.imageBase64 : "").replace(/^data:.*?;base64,/, "");
   if (!data) return NextResponse.json({ ok: false, code: "NO_IMAGE" }, { status: 400 });
-  if (!["image/jpeg", "image/png", "image/webp"].includes(mimeType)) return NextResponse.json({ ok: false, code: "BAD_TYPE" }, { status: 400 });
   if (data.length > 4_000_000) return NextResponse.json({ ok: false, code: "TOO_BIG" }, { status: 413 });
+  const mimeType = sniffImage(data); // real file type, not the client's label
+  if (!mimeType) return NextResponse.json({ ok: false, code: "BAD_TYPE" }, { status: 400 });
 
   const r = await askGeminiJSON({ system: SYSTEM, prompt: "Transcribe the medicine strips in this photo as instructed.", imageBase64: data, mimeType, schema: SCHEMA });
   if (!r.ok) { console.error("[verify]", r.code, r.detail); return NextResponse.json({ ok: false, code: r.code }, { status: 503 }); }
