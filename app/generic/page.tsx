@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import CallKendra from "@/components/CallKendra";
-import { FormIcon, Icon, Logo } from "@/components/ui";
-import { DEFAULT_LOCATION, LANGS, janAushadhiMapsUrl } from "@/lib/config";
-import { findGeneric, saving, searchGeneric, type GenericEntry } from "@/lib/generic";
+import { AppHeader, FormIcon, Icon, LangBar } from "@/components/ui";
+import { janAushadhiMapsUrl } from "@/lib/config";
+import { findGeneric, packUnits, savingFor, searchGeneric, type GenericEntry } from "@/lib/generic";
+import { loadLastMeds, type LastMed } from "@/lib/job";
 import type { Lang } from "@/lib/types";
 
 const T = {
@@ -13,7 +14,7 @@ const T = {
     tag: "सस्ती दवाई, वही असर", back: "पर्ची पढ़ें", h1: "सस्ती (जेनरिक) दवाई खोजें",
     sub: "ब्रांड की जगह जन औषधि: वही salt, वही मात्रा, कम दाम।", ph: "दवाई का नाम लिखें या बोलें (जैसे Pantocid)", mic: "बोलकर खोजें", listening: "सुन रहे हैं…",
     yours: "आपकी पर्ची की दवाइयाँ", total: "कुल अनुमानित बचत", of: "ब्रांड भाव लगभग", pays: "जन औषधि पर", cheaper: "सस्ती",
-    brand: "ब्रांड भाव (अनुमानित)", ja: "जन औषधि भाव", save: "बचत", enter: "अपने पत्ते का असली MRP डालें", same: "वही salt", code: "केंद्र पर यह नाम/कोड बताएँ",
+    brand: "ब्रांड भाव (अनुमानित)", ja: "जन औषधि भाव", save: "बचत", enter: "अपने पत्ते का असली MRP डालें", strip: "आपके पत्ते में कितनी गोलियाँ? (खाली = जन औषधि पैक जितनी)", fair: "बराबर गोलियों के हिसाब से ब्रांड भाव", same: "वही salt", code: "केंद्र पर यह नाम/कोड बताएँ",
     none: "इसका जन औषधि विकल्प हमारी सूची में अभी नहीं मिला। अपने फार्मासिस्ट से पूछें।", nores: "कोई मेल नहीं मिला। दूसरा नाम आज़माएँ।", care: "यह दवाई संवेदनशील है: बिना डॉक्टर से पूछे ब्रांड न बदलें।",
     trustH: "इस पर भरोसा क्यों?", map: "सबसे पास जन औषधि केंद्र", official: "आधिकारिक जानकारी: janaushadhi.gov.in", askDoc: "दवाई बदलने से पहले अपने डॉक्टर या फार्मासिस्ट से ज़रूर पूछें।",
     disc: "जन औषधि भाव PMBI की सूची (अगस्त 2026) से हैं और बदल सकते हैं। ब्रांड भाव अनुमानित हैं।", pack: "पैक", empty: "अपनी पर्ची पहले पढ़वाएँ, या ऊपर दवाई का नाम खोजें।",
@@ -29,7 +30,7 @@ const T = {
     tag: "सस्ता दवाई, उहे असर", back: "पर्ची पढ़ीं", h1: "सस्ता (जेनरिक) दवाई खोजीं",
     sub: "ब्रांड के जगह जन औषधि: उहे salt, उहे मात्रा, कम दाम।", ph: "दवाई के नाम लिखीं भा बोलीं (जइसे Pantocid)", mic: "बोल के खोजीं", listening: "सुनत बानी…",
     yours: "रउवा पर्ची के दवाई", total: "कुल अनुमानित बचत", of: "ब्रांड भाव लगभग", pays: "जन औषधि पर", cheaper: "सस्ता",
-    brand: "ब्रांड भाव (अनुमानित)", ja: "जन औषधि भाव", save: "बचत", enter: "आपन पत्ता के असली MRP डालीं", same: "उहे salt", code: "केंद्र पर ई नाम/कोड बताईं",
+    brand: "ब्रांड भाव (अनुमानित)", ja: "जन औषधि भाव", save: "बचत", enter: "आपन पत्ता के असली MRP डालीं", strip: "रउरा पत्ता में केतना गोली? (खाली = जन औषधि पैक जेतना)", fair: "बराबर गोली के हिसाब से ब्रांड भाव", same: "उहे salt", code: "केंद्र पर ई नाम/कोड बताईं",
     none: "एकर जन औषधि विकल्प हमनी के सूची में अबहीं ना मिलल। फार्मासिस्ट से पूछीं।", nores: "कुछ ना मिलल। दोसर नाम आजमाईं।", care: "ई दवाई संवेदनशील बा: डॉक्टर से पूछले बिना ब्रांड मत बदलीं।",
     trustH: "एह पर भरोसा काहे?", map: "सबसे नजदीक जन औषधि केंद्र", official: "आधिकारिक जानकारी: janaushadhi.gov.in", askDoc: "दवाई बदले से पहिले आपन डॉक्टर भा फार्मासिस्ट से जरूर पूछीं।",
     disc: "जन औषधि भाव PMBI के सूची (अगस्त 2026) के बा आ बदल सकेला। ब्रांड भाव अनुमानित बा।", pack: "पैक", empty: "पहिले आपन पर्ची पढ़वाईं, भा ऊपर दवाई के नाम खोजीं।",
@@ -45,7 +46,7 @@ const T = {
     tag: "Cheaper medicine, same effect", back: "Read prescription", h1: "Find cheaper generic medicines",
     sub: "Jan Aushadhi instead of the brand: same salt, same strength, lower price.", ph: "Type or say a medicine name (e.g. Pantocid)", mic: "Search by voice", listening: "Listening…",
     yours: "Medicines from your prescription", total: "Estimated total saving", of: "Brand price about", pays: "At Jan Aushadhi", cheaper: "cheaper",
-    brand: "Brand price (approx.)", ja: "Jan Aushadhi price", save: "Saving", enter: "Enter the real MRP from your strip", same: "Same salt", code: "Tell this name/code at the Kendra",
+    brand: "Brand price (approx.)", ja: "Jan Aushadhi price", save: "Saving", enter: "Enter the real MRP from your strip", strip: "Tablets in your strip? (blank = same as the Jan Aushadhi pack)", fair: "Brand price for the same number of tablets", same: "Same salt", code: "Tell this name/code at the Kendra",
     none: "No Jan Aushadhi equivalent in our list yet. Please ask your pharmacist.", nores: "No match found. Try another name.", care: "Sensitive medicine: do not switch brands without asking your doctor.",
     trustH: "Why can you trust it?", map: "Nearest Jan Aushadhi Kendra", official: "Official information: janaushadhi.gov.in", askDoc: "Always ask your doctor or pharmacist before switching a medicine.",
     disc: "Jan Aushadhi prices are from the PMBI list (Aug 2026) and can change. Brand prices are approximate.", pack: "Pack", empty: "Scan your prescription first, or search a medicine name above.",
@@ -67,10 +68,15 @@ type Rec = {
 
 const rupee = (n: number) => "₹" + (Math.round(n * 100) / 100).toFixed(n % 1 === 0 ? 0 : 2);
 
-function GenCard({ e, label, t, mrp, setMrp, lang, hl = false }: { e: GenericEntry; label: string; t: (typeof T)["hi"]; mrp: string; setMrp: (v: string) => void; lang: Lang; hl?: boolean }) {
+const intOr = (v?: string) => { const n = parseInt(v ?? "", 10); return n > 0 ? n : null; };
+
+function GenCard({ e, label, t, mrp, setMrp, units, setUnits, lang, hl = false }: { e: GenericEntry; label: string; t: (typeof T)["hi"]; mrp: string; setMrp: (v: string) => void; units: string; setUnits: (v: string) => void; lang: Lang; hl?: boolean }) {
   const entered = parseFloat(mrp);
+  const jaUnits = packUnits(e.pack);
+  const brandUnits = entered > 0 ? intOr(units) : null; // the strip size only matters for a price the person typed in
   const brand = entered > 0 ? entered : e.approx;
-  const s = brand ? saving(brand, e.ja) : null;
+  const s = brand ? savingFor(brand, brandUnits, e) : null;
+  const scaled = Boolean(s && brandUnits && jaUnits && brandUnits !== jaUnits);
   return (
     <article className={"gcard" + (hl ? " gfocus" : "")}>
       <div className="gtop">
@@ -90,12 +96,18 @@ function GenCard({ e, label, t, mrp, setMrp, lang, hl = false }: { e: GenericEnt
         </div>
       </div>
       {s && s.amt > 0 && (
-        <div className="gsave"><Icon name="rupee" size={22} /> {t.save}: <b>{rupee(s.amt)}</b> <span>({s.pct}% {t.cheaper})</span></div>
+        <div className="gsave"><Icon name="rupee" size={22} /> {t.save}: <b>{rupee(s.amt)}</b> <span>({s.pct}% {t.cheaper})</span>{scaled && <small> · {t.fair}: {rupee(s.brand)}</small>}</div>
       )}
       <label className="gmrp">
         <span>{t.enter}</span>
         <input inputMode="decimal" placeholder="₹" value={mrp} onChange={(ev) => setMrp(ev.target.value.replace(/[^0-9.]/g, ""))} />
       </label>
+      {jaUnits && entered > 0 && (
+        <label className="gmrp">
+          <span>{t.strip}</span>
+          <input inputMode="numeric" placeholder={String(jaUnits)} value={units} onChange={(ev) => setUnits(ev.target.value.replace(/\D/g, "").slice(0, 3))} />
+        </label>
+      )}
       <p className="gname"><Icon name="pill" size={16} /> {e.name} <i>· {t.code}: #{e.code}</i></p>
       {e.care && <p className="gcare"><Icon name="alert" size={18} /> {t.care}</p>}
       <CallKendra lang={lang} small items={[{ name: e.name, code: e.code }]} />
@@ -106,9 +118,10 @@ function GenCard({ e, label, t, mrp, setMrp, lang, hl = false }: { e: GenericEnt
 export default function GenericPage() {
   const [lang, setLang] = useState<Lang>("hi");
   const [q, setQ] = useState("");
-  const [meds, setMeds] = useState<{ b: string; s: string; f?: string; t?: string | null }[]>([]);
+  const [meds, setMeds] = useState<LastMed[]>([]);
   const [focus, setFocus] = useState<number | null>(null);
   const [mrps, setMrps] = useState<Record<string, string>>({});
+  const [unitsMap, setUnitsMap] = useState<Record<string, string>>({});
   const [listening, setListening] = useState(false);
   const [canVoice, setCanVoice] = useState(false);
   const t = T[lang];
@@ -117,8 +130,7 @@ export default function GenericPage() {
     try {
       const l = localStorage.getItem("ps_lang");
       if (l === "hi" || l === "bh" || l === "en") setLang(l);
-      const raw = localStorage.getItem("ps_last");
-      if (raw) setMeds(JSON.parse(raw));
+      setMeds(loadLastMeds()); // last scan's medicines (expire after 24 h)
       const fm = new URLSearchParams(window.location.search).get("m"); // ?m=2 -> open with the 3rd medicine first
       if (fm && /^\d+$/.test(fm)) setFocus(Number(fm));
     } catch { /* storage band ho to bhi page chalega */ }
@@ -138,11 +150,13 @@ export default function GenericPage() {
     for (const r of rx) {
       if (!r.entry) continue;
       const entered = parseFloat(mrps[r.key] ?? "");
-      const b = entered > 0 ? entered : r.entry.approx;
-      if (b && b > r.entry.ja) { brand += b; ja += r.entry.ja; n++; }
+      const b0 = entered > 0 ? entered : r.entry.approx;
+      if (!b0) continue;
+      const sv = savingFor(b0, entered > 0 ? intOr(unitsMap[r.key]) : null, r.entry);
+      if (sv.brand > r.entry.ja) { brand += sv.brand; ja += r.entry.ja; n++; }
     }
     return { brand, ja, n, amt: brand - ja, pct: brand ? Math.round(((brand - ja) / brand) * 100) : 0 };
-  }, [rx, mrps]);
+  }, [rx, mrps, unitsMap]);
 
   function voice() {
     const w = window as unknown as { webkitSpeechRecognition?: new () => Rec; SpeechRecognition?: new () => Rec };
@@ -159,29 +173,17 @@ export default function GenericPage() {
   }
 
   function openMap() {
-    const go = (lat: number, lng: number) => window.open(janAushadhiMapsUrl(lat, lng), "_blank");
-    if (!navigator.geolocation) return go(DEFAULT_LOCATION.lat, DEFAULT_LOCATION.lng);
-    navigator.geolocation.getCurrentPosition((p) => go(p.coords.latitude, p.coords.longitude), () => go(DEFAULT_LOCATION.lat, DEFAULT_LOCATION.lng), { timeout: 6000 });
+    const go = (lat?: number, lng?: number) => window.open(janAushadhiMapsUrl(lat, lng), "_blank", "noopener,noreferrer");
+    if (!navigator.geolocation) return go();
+    navigator.geolocation.getCurrentPosition((p) => go(p.coords.latitude, p.coords.longitude), () => go(), { timeout: 6000 });
   }
 
   const unmatched = rx.filter((r) => !r.entry);
 
   return (
     <>
-      <header className="top">
-        <div className="brand">
-          <Logo size={44} />
-          <div className="wm"><b>PHARM <i>SETU</i></b><small>{t.tag}</small></div>
-        </div>
-      </header>
-
-      <div className="segwrap">
-        <div className="seg" role="tablist" aria-label="Language">
-          {LANGS.map((l) => (
-            <button key={l.code} role="tab" aria-selected={lang === l.code} className={lang === l.code ? "on" : ""} onClick={() => setLang(l.code)}>{l.label}</button>
-          ))}
-        </div>
-      </div>
+      <AppHeader tag={t.tag} />
+      <LangBar lang={lang} onChange={setLang} />
 
       <main>
         <Link href="/" className="backlink"><Icon name="back" size={20} /> {t.back}</Link>
@@ -202,7 +204,7 @@ export default function GenericPage() {
           <section>
             {found.length === 0 && <p className="gnone">{t.nores}</p>}
             {found.map((e) => (
-              <GenCard lang={lang} key={e.code} e={e} label={e.brands[0] ? e.brands[0].replace(/\b\w/g, (c) => c.toUpperCase()) : e.name} t={t} mrp={mrps["s" + e.code] ?? ""} setMrp={(v) => setMrps((p) => ({ ...p, ["s" + e.code]: v }))} />
+              <GenCard lang={lang} key={e.code} e={e} label={e.brands[0] ? e.brands[0].replace(/\b\w/g, (c) => c.toUpperCase()) : e.name} t={t} mrp={mrps["s" + e.code] ?? ""} setMrp={(v) => setMrps((p) => ({ ...p, ["s" + e.code]: v }))} units={unitsMap["s" + e.code] ?? ""} setUnits={(v) => setUnitsMap((p) => ({ ...p, ["s" + e.code]: v }))} />
             ))}
           </section>
         )}
@@ -219,7 +221,7 @@ export default function GenericPage() {
             )}
             {[...rx].sort((a, b) => Number(b.key === "rx" + focus) - Number(a.key === "rx" + focus)).map((r) =>
               r.entry ? (
-                <GenCard lang={lang} hl={r.key === "rx" + focus} key={r.key} e={r.entry} label={r.label} t={t} mrp={mrps[r.key] ?? ""} setMrp={(v) => setMrps((p) => ({ ...p, [r.key]: v }))} />
+                <GenCard lang={lang} hl={r.key === "rx" + focus} key={r.key} e={r.entry} label={r.label} t={t} mrp={mrps[r.key] ?? ""} setMrp={(v) => setMrps((p) => ({ ...p, [r.key]: v }))} units={unitsMap[r.key] ?? ""} setUnits={(v) => setUnitsMap((p) => ({ ...p, [r.key]: v }))} />
               ) : null
             )}
             {unmatched.map((r) => (
